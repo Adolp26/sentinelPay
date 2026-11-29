@@ -38,3 +38,7 @@ migrate-down:
 
 migrate-status:
 	goose -dir $(MIGRATIONS) postgres "$(DATABASE_URL)" status
+
+
+sqlc:
+	sqlc generate

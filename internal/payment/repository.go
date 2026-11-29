@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/adolp26/sentinelpay/internal/payment/paymentdb"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,34 +17,27 @@ var (
 )
 
 type Repository struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	queries *paymentdb.Queries
 }
 
 func NewRepository(pool *pgxpool.Pool) *Repository {
-	return &Repository{pool: pool}
+	return &Repository{pool: pool, queries: paymentdb.New(pool)}
 }
 
 func (r *Repository) GetByID(ctx context.Context, id string) (Payment, error) {
-	const query = `
-		SELECT id, merchant_id, customer_id, amount, currency, status, created_at
-		FROM payments
-		WHERE id = $1`
-
 	if uuid.Validate(id) != nil {
 		return Payment{}, ErrNotFound
 	}
 
-	var p Payment
-	err := r.pool.QueryRow(ctx, query, id).Scan(
-		&p.ID, &p.MerchantID, &p.CustomerID, &p.Amount, &p.Currency, &p.Status, &p.CreatedAt,
-	)
+	row, err := r.queries.GetPayment(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Payment{}, ErrNotFound
 	}
 	if err != nil {
 		return Payment{}, fmt.Errorf("get payment: %w", err)
 	}
-	return p, nil
+	return toPayment(row), nil
 }
 
 func (r *Repository) CreateIdempotent(ctx context.Context, key, requestHash string, p *Payment) (created bool, err error) {
@@ -53,33 +47,30 @@ func (r *Repository) CreateIdempotent(ctx context.Context, key, requestHash stri
 	}
 	defer tx.Rollback(ctx)
 
-	const insertKey = `
-		INSERT INTO idempotency_keys (merchant_id, key, request_hash, payment_id)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (merchant_id, key) DO NOTHING
-		RETURNING payment_id`
+	q := r.queries.WithTx(tx)
 
-	var paymentID string
-	err = tx.QueryRow(ctx, insertKey, p.MerchantID, key, requestHash, p.ID).Scan(&paymentID)
+	_, err = q.InsertIdempotencyKey(ctx, paymentdb.InsertIdempotencyKeyParams{
+		MerchantID:  p.MerchantID,
+		Key:         key,
+		RequestHash: requestHash,
+		PaymentID:   p.ID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Key already exists: this is a retry.
-		if err := replay(ctx, tx, key, requestHash, p); err != nil {
-			return false, err
-		}
-		return false, nil
+		return false, replay(ctx, q, key, requestHash, p)
 	}
 	if err != nil {
 		return false, fmt.Errorf("insert idempotency key: %w", err)
 	}
 
-	const insertPayment = `
-		INSERT INTO payments (id, merchant_id, customer_id, amount, currency, status)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING created_at`
-
-	err = tx.QueryRow(ctx, insertPayment,
-		p.ID, p.MerchantID, p.CustomerID, p.Amount, p.Currency, p.Status,
-	).Scan(&p.CreatedAt)
+	p.CreatedAt, err = q.InsertPayment(ctx, paymentdb.InsertPaymentParams{
+		ID:         p.ID,
+		MerchantID: p.MerchantID,
+		CustomerID: p.CustomerID,
+		Amount:     p.Amount,
+		Currency:   p.Currency,
+		Status:     string(p.Status),
+	})
 	if err != nil {
 		return false, fmt.Errorf("insert payment: %w", err)
 	}
@@ -90,30 +81,34 @@ func (r *Repository) CreateIdempotent(ctx context.Context, key, requestHash stri
 	return true, nil
 }
 
-func replay(ctx context.Context, tx pgx.Tx, key, requestHash string, p *Payment) error {
-	const selectKey = `
-		SELECT request_hash, payment_id
-		FROM idempotency_keys
-		WHERE merchant_id = $1 AND key = $2`
-
-	var storedHash, paymentID string
-	if err := tx.QueryRow(ctx, selectKey, p.MerchantID, key).Scan(&storedHash, &paymentID); err != nil {
-		return fmt.Errorf("select idempotency key: %w", err)
+func replay(ctx context.Context, q *paymentdb.Queries, key, requestHash string, p *Payment) error {
+	stored, err := q.GetIdempotencyKey(ctx, paymentdb.GetIdempotencyKeyParams{
+		MerchantID: p.MerchantID,
+		Key:        key,
+	})
+	if err != nil {
+		return fmt.Errorf("get idempotency key: %w", err)
 	}
-	if storedHash != requestHash {
+	if stored.RequestHash != requestHash {
 		return ErrIdempotencyKeyReused
 	}
 
-	const selectPayment = `
-		SELECT id, merchant_id, customer_id, amount, currency, status, created_at
-		FROM payments
-		WHERE id = $1`
-
-	err := tx.QueryRow(ctx, selectPayment, paymentID).Scan(
-		&p.ID, &p.MerchantID, &p.CustomerID, &p.Amount, &p.Currency, &p.Status, &p.CreatedAt,
-	)
+	row, err := q.GetPayment(ctx, stored.PaymentID)
 	if err != nil {
-		return fmt.Errorf("select original payment: %w", err)
+		return fmt.Errorf("get original payment: %w", err)
 	}
+	*p = toPayment(row)
 	return nil
+}
+
+func toPayment(row paymentdb.Payment) Payment {
+	return Payment{
+		ID:         row.ID,
+		MerchantID: row.MerchantID,
+		CustomerID: row.CustomerID,
+		Amount:     row.Amount,
+		Currency:   row.Currency,
+		Status:     Status(row.Status),
+		CreatedAt:  row.CreatedAt,
+	}
 }
