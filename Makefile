@@ -3,7 +3,7 @@ export
 
 BINARY := bin/api
 
-.PHONY: run build test vet fmt check up down migrate-up migrate-down migrate-status
+.PHONY: run build test vet fmt check up down migrate-up migrate-down migrate-status sqlc
 
 run:
 	go run ./cmd/api
@@ -38,7 +38,6 @@ migrate-down:
 
 migrate-status:
 	goose -dir $(MIGRATIONS) postgres "$(DATABASE_URL)" status
-
 
 sqlc:
 	sqlc generate
