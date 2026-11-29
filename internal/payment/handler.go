@@ -2,8 +2,11 @@ package payment
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -11,10 +14,13 @@ import (
 	"github.com/google/uuid"
 )
 
-const maxBodyBytes = 1 << 20
+const (
+	maxBodyBytes         = 1 << 20
+	maxIdempotencyKeyLen = 255
+)
 
 type store interface {
-	Create(ctx context.Context, p *Payment) error
+	CreateIdempotent(ctx context.Context, key, requestHash string, p *Payment) (created bool, err error)
 	GetByID(ctx context.Context, id string) (Payment, error)
 }
 
@@ -50,6 +56,12 @@ type errorResponse struct {
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	key := r.Header.Get("Idempotency-Key")
+	if key == "" || len(key) > maxIdempotencyKeyLen {
+		httpx.WriteJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid_idempotency_key"})
+		return
+	}
+
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 
 	dec := json.NewDecoder(r.Body)
@@ -78,10 +90,26 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.store.Create(r.Context(), &p); err != nil {
+	hash, err := hashRequest(req)
+	if err != nil {
+		h.logger.Error("hash request failed", "error", err)
+		httpx.WriteJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal_error"})
+		return
+	}
+
+	created, err := h.store.CreateIdempotent(r.Context(), key, hash, &p)
+	if errors.Is(err, ErrIdempotencyKeyReused) {
+		httpx.WriteJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: "idempotency_key_reused"})
+		return
+	}
+	if err != nil {
 		h.logger.Error("create payment failed", "error", err)
 		httpx.WriteJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal_error"})
 		return
+	}
+
+	if !created {
+		w.Header().Set("Idempotent-Replayed", "true")
 	}
 
 	httpx.WriteJSON(w, http.StatusCreated, p)
@@ -118,4 +146,13 @@ func fieldErrors(err error) []fieldErrorResponse {
 		}
 	}
 	return out
+}
+
+func hashRequest(req createPaymentRequest) (string, error) {
+	b, err := json.Marshal(req)
+	if err != nil {
+		return "", fmt.Errorf("marshal request: %w", err)
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
 }
