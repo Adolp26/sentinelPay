@@ -23,21 +23,6 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-func (r *Repository) Create(ctx context.Context, p *Payment) error {
-	const query = `
-		INSERT INTO payments (id, merchant_id, customer_id, amount, currency, status)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING created_at`
-
-	err := r.pool.QueryRow(ctx, query,
-		p.ID, p.MerchantID, p.CustomerID, p.Amount, p.Currency, p.Status,
-	).Scan(&p.CreatedAt)
-	if err != nil {
-		return fmt.Errorf("insert payment: %w", err)
-	}
-	return nil
-}
-
 func (r *Repository) GetByID(ctx context.Context, id string) (Payment, error) {
 	const query = `
 		SELECT id, merchant_id, customer_id, amount, currency, status, created_at

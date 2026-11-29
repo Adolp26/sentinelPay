@@ -31,18 +31,22 @@ func newTestRepository(t *testing.T) *Repository {
 	return NewRepository(pool)
 }
 
-func TestRepository_CreateAndGetByID(t *testing.T) {
+func TestRepository_CreateIdempotentAndGetByID(t *testing.T) {
 	repo := newTestRepository(t)
 	ctx := context.Background()
 
 	p := validPayment()
 	p.ID = uuid.NewString()
 
-	if err := repo.Create(ctx, &p); err != nil {
-		t.Fatalf("Create: %v", err)
+	created, err := repo.CreateIdempotent(ctx, uuid.NewString(), "hash", &p)
+	if err != nil {
+		t.Fatalf("CreateIdempotent: %v", err)
+	}
+	if !created {
+		t.Fatal("created = false, want true for a new key")
 	}
 	if p.CreatedAt.IsZero() {
-		t.Fatal("Create did not fill CreatedAt")
+		t.Fatal("CreateIdempotent did not fill CreatedAt")
 	}
 
 	got, err := repo.GetByID(ctx, p.ID)
