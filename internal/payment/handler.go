@@ -69,6 +69,17 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 	var req createPaymentRequest
 	if err := dec.Decode(&req); err != nil {
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) && typeErr.Field != "" {
+			httpx.WriteJSON(w, http.StatusUnprocessableEntity, errorResponse{
+				Error: "validation_failed",
+				Fields: []fieldErrorResponse{
+					{Field: typeErr.Field, Message: "has an invalid type"},
+				},
+			})
+			return
+		}
+
 		httpx.WriteJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid_json"})
 		return
 	}
@@ -83,7 +94,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := p.Validate(); err != nil {
-		httpx.WriteJSON(w, http.StatusBadRequest, errorResponse{
+		httpx.WriteJSON(w, http.StatusUnprocessableEntity, errorResponse{
 			Error:  "validation_failed",
 			Fields: fieldErrors(err),
 		})
@@ -99,7 +110,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 
 	created, err := h.store.CreateIdempotent(r.Context(), key, hash, &p)
 	if errors.Is(err, ErrIdempotencyKeyReused) {
-		httpx.WriteJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: "idempotency_key_reused"})
+		httpx.WriteJSON(w, http.StatusConflict, errorResponse{Error: "idempotency_key_reused"})
 		return
 	}
 	if err != nil {

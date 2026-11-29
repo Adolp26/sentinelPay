@@ -116,25 +116,28 @@ func TestCreatePayment_Success(t *testing.T) {
 	}
 }
 
-func TestCreatePayment_BadRequests(t *testing.T) {
+func TestCreatePayment_InvalidRequests(t *testing.T) {
 	tests := []struct {
 		name       string
 		body       string
+		wantStatus int
 		wantError  string
 		wantFields []string
 	}{
-		{"malformed json", `{"merchant_id":`, "invalid_json", nil},
-		{"unknown field", `{"merchant_id":"m1","status":"approved"}`, "invalid_json", nil},
-		{"wrong type", `{"amount":"1000"}`, "invalid_json", nil},
-		{"all fields invalid", `{"currency":"JPY"}`, "validation_failed", []string{"merchant_id", "customer_id", "amount", "currency"}},
+		{"malformed json", `{"merchant_id":`, http.StatusBadRequest, "invalid_json", nil},
+		{"unknown field", `{"merchant_id":"m1","status":"approved"}`, http.StatusBadRequest, "invalid_json", nil},
+		{"wrong body type", `[]`, http.StatusBadRequest, "invalid_json", nil},
+		{"wrong field type", `{"amount":"1000"}`, http.StatusUnprocessableEntity, "validation_failed", []string{"amount"}},
+		{"decimal amount", `{"amount":10.5}`, http.StatusUnprocessableEntity, "validation_failed", []string{"amount"}},
+		{"all fields invalid", `{"currency":"JPY"}`, http.StatusUnprocessableEntity, "validation_failed", []string{"merchant_id", "customer_id", "amount", "currency"}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := do(newTestServer(newFakeStore()), http.MethodPost, "/v1/payments", tt.body)
 
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("status = %d, want 400", rec.Code)
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
 			}
 
 			var got errorResponse
@@ -272,7 +275,7 @@ func TestCreatePayment_KeyReusedWithDifferentBody(t *testing.T) {
 	otherBody := strings.Replace(validBody, "1000", "9999", 1)
 	rec := do(mux, http.MethodPost, "/v1/payments", otherBody)
 
-	assertError(t, rec, http.StatusUnprocessableEntity, "idempotency_key_reused")
+	assertError(t, rec, http.StatusConflict, "idempotency_key_reused")
 	if len(s.payments) != 1 {
 		t.Errorf("stored %d payments, want 1", len(s.payments))
 	}
@@ -282,7 +285,7 @@ func TestCreatePayment_InvalidRequestDoesNotConsumeKey(t *testing.T) {
 	mux := newTestServer(newFakeStore())
 
 	invalidBody := strings.Replace(validBody, "1000", "0", 1)
-	assertError(t, do(mux, http.MethodPost, "/v1/payments", invalidBody), http.StatusBadRequest, "validation_failed")
+	assertError(t, do(mux, http.MethodPost, "/v1/payments", invalidBody), http.StatusUnprocessableEntity, "validation_failed")
 
 	if rec := do(mux, http.MethodPost, "/v1/payments", validBody); rec.Code != http.StatusCreated {
 		t.Errorf("corrected request: status = %d, want 201", rec.Code)
