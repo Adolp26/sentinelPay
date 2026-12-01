@@ -17,7 +17,8 @@ const (
 
 // FeatureSet holds what we know about the customer before the payment.
 type FeatureSet struct {
-	AverageAmount float64 // average payment amount over the last 30 days, in minor units (cents)
+	AverageAmount          float64
+	TransactionsLastMinute int
 }
 
 // RiskInput is everything a rule needs to evaluate a payment.
