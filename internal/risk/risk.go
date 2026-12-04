@@ -19,6 +19,7 @@ const (
 type FeatureSet struct {
 	AverageAmount          float64
 	TransactionsLastMinute int
+	KnownDevice            bool
 }
 
 // RiskInput is everything a rule needs to evaluate a payment.
