@@ -46,12 +46,14 @@ func TestScenarios(t *testing.T) {
 	}{
 		{"ordinary purchase", 8000, anaAverage, 0, true, 0, DecisionApprove},
 		{"fridge on known device", 300000, anaAverage, 0, true, 0.6, DecisionReview},
-		{"fridge on new device", 300000, anaAverage, 0, false, 0.72, DecisionReview},
-		{"fraud burst", 90000, anaAverage, 8, false, 0.944, DecisionDecline},
-		// A first small purchase on a new device goes to REVIEW: NEW_DEVICE (0.3)
-		// sits exactly on the review threshold. Known calibration issue, kept
-		// visible here until weights or thresholds are tuned.
-		{"new customer, small purchase", 5000, 0, 0, false, 0.3, DecisionReview},
+		{"fridge on new device", 300000, anaAverage, 0, false, 0.7, DecisionReview},
+		{"fraud burst", 90000, anaAverage, 8, false, 0.94, DecisionDecline},
+		// A new device alone must not send a payment to review: people change
+		// phones and every first purchase uses an unknown device. NEW_DEVICE
+		// weighs 0.25, below the review threshold, so it only matters together
+		// with another signal. See ADR-007.
+		{"new customer, small purchase", 5000, 0, 0, false, 0.25, DecisionApprove},
+		{"known customer, new phone", 8000, anaAverage, 0, false, 0.25, DecisionApprove},
 	}
 
 	for _, tt := range tests {

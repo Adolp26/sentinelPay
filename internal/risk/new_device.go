@@ -17,7 +17,7 @@ func (r NewDeviceRule) Evaluate(ctx context.Context, input RiskInput) (*RiskReas
 		return &RiskReason{
 			Code:        r.Name(),
 			Description: "Payment initiated from a new device",
-			Weight:      0.3,
+			Weight:      0.25,
 		}, nil
 	}
 	return nil, nil
