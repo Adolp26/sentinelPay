@@ -4,18 +4,18 @@
 
 > Plataforma de estudo para detecção de fraude em pagamentos. Cada tentativa recebe **APPROVE**, **REVIEW** ou **DECLINE** em tempo real, com os motivos. Casos suspeitos são investigados depois, com apoio de IA e revisão humana.
 
->  Este README descreve o **sistema completo**. O que já existe está em [Situação atual](#situação-atual). Não há dinheiro, bancos ou cartões reais.
+> Este README descreve o **sistema completo**. O que já existe está em [Situação atual](#situação-atual). Não há dinheiro, bancos ou cartões reais.
 
-## O que o sistema fará
+## Objetivos
 
-- **Receber** pagamentos sem duplicar cobranças
-- **Avaliar** o risco com regras e ML
-- **Explicar** cada decisão com motivos
-- **Registrar** tudo para auditoria
-- **Relacionar** contas, dispositivos, cartões e IPs
-- **Investigar** casos com IA e analistas
-- **Aprender** com o feedback humano
-- **Monitorar** o sistema e o modelo
+1. **Evitar cobranças duplicadas.** Um pedido reenviado nunca pode criar um segundo pagamento.
+2. **Decidir em tempo real.** Todo pagamento recebe APPROVE, REVIEW ou DECLINE enquanto o cliente espera.
+3. **Explicar cada decisão.** Cada resultado traz os motivos que o justificam.
+4. **Manter uma trilha de auditoria.** As decisões são gravadas com as versões das regras e do modelo usadas.
+5. **Detectar redes de fraude.** Relacionar contas, dispositivos, cartões e IPs para encontrar ações coordenadas.
+6. **Apoiar a investigação humana.** Casos suspeitos chegam aos analistas, com relatórios apoiados por IA.
+7. **Aprender com os resultados.** O retorno dos analistas melhora as decisões futuras.
+8. **Ser observável e resiliente.** O sistema pode ser monitorado, e a falha de um componente não interrompe os pagamentos.
 
 ## Como rodar
 
@@ -201,7 +201,7 @@ flowchart LR
 ```
 
 - Limites iniciais: **0.30** e **0.75**, configuráveis e ainda não calibrados
-- A fórmula da pontuação ainda será decidida
+- A pontuação combina os pesos das regras como probabilidades independentes (noisy-OR): `score = 1 - (1 - p1) * (1 - p2) * ...`. Cada sinal aumenta a pontuação, mas menos que o anterior
 
 ## Ciclo de um caso
 
@@ -249,7 +249,7 @@ internal/config/         configuração
 internal/payment/        pagamento: HTTP, regras de negócio e repositório
 internal/payment/paymentdb/  código gerado pelo sqlc
 internal/platform/       banco e respostas HTTP
-internal/risk/           contrato e regra HIGH_AMOUNT
+internal/risk/           regras, motor de regras e política de decisão
 migrations/              evolução do banco
 ```
 
@@ -283,16 +283,18 @@ flowchart LR
 
 ## Situação atual
 
-*Em 1º de dezembro de 2026.*
+*Em 7 de dezembro de 2026.*
 
 **Pronto**
 - [x] API com `POST /v1/payments` e `GET /v1/payments/{id}`
 - [x] Validação e idempotência com teste de concorrência
 - [x] PostgreSQL, migrations e sqlc
 - [x] `/health` e `/ready`
+- [x] Regras `HIGH_AMOUNT`, `HIGH_VELOCITY` e `NEW_DEVICE`
+- [x] Motor de regras e política de decisão, testados em memória
 
 **Em andamento**
-- [ ] Contrato das regras e `HIGH_AMOUNT` escritos e testados; falta a integração
+- [ ] Ligar o motor de risco à API de pagamentos
 
 **Ainda não existe**
 - [ ] Decisão de risco na API
