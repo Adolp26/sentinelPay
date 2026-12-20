@@ -10,6 +10,7 @@ type Config struct {
 	Port           string
 	RequestTimeout time.Duration
 	DatabaseURL    string
+	RedisURL       string
 }
 
 func Load() Config {
@@ -18,6 +19,7 @@ func Load() Config {
 		Port:           getEnv("APP_PORT", "8080"),
 		RequestTimeout: getDuration("APP_REQUEST_TIMEOUT", 2*time.Second),
 		DatabaseURL:    getEnv("DATABASE_URL", ""),
+		RedisURL:       getEnv("REDIS_URL", ""),
 	}
 }
 

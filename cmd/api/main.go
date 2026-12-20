@@ -12,8 +12,10 @@ import (
 
 	"github.com/adolp26/sentinelpay/internal/config"
 	"github.com/adolp26/sentinelpay/internal/payment"
+	"github.com/adolp26/sentinelpay/internal/platform/cache"
 	"github.com/adolp26/sentinelpay/internal/platform/database"
 	"github.com/adolp26/sentinelpay/internal/platform/httpx"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -32,6 +34,18 @@ func main() {
 	defer pool.Close()
 
 	logger.Info("database connected")
+
+	redisCtx, redisCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer redisCancel()
+
+	rdb, err := cache.NewRedisClient(redisCtx, cfg.RedisURL)
+	if err != nil {
+		logger.Error("failed to connect to redis", "error", err)
+		os.Exit(1)
+	}
+	defer rdb.Close()
+
+	logger.Info("redis connected")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /ready", readyHandler(pool, logger))
