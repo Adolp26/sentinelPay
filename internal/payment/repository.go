@@ -70,6 +70,7 @@ func (r *Repository) CreateIdempotent(ctx context.Context, key, requestHash stri
 		Amount:     p.Amount,
 		Currency:   p.Currency,
 		Status:     string(p.Status),
+		DeviceID:   p.DeviceID,
 	})
 	if err != nil {
 		return false, fmt.Errorf("insert payment: %w", err)
@@ -108,6 +109,7 @@ func toPayment(row paymentdb.Payment) Payment {
 		CustomerID: row.CustomerID,
 		Amount:     row.Amount,
 		Currency:   row.Currency,
+		DeviceID:   row.DeviceID,
 		Status:     Status(row.Status),
 		CreatedAt:  row.CreatedAt,
 	}

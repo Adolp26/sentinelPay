@@ -2,6 +2,7 @@ package payment
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +34,8 @@ func TestPayment_Validate(t *testing.T) {
 		{"malformed currency", func(p *Payment) { p.Currency = "R$" }, "currency", ErrInvalidCurrency},
 		{"real but unsupported currency", func(p *Payment) { p.Currency = "JPY" }, "currency", ErrUnsupportedCurrency},
 		{"iso special code", func(p *Payment) { p.Currency = "XXX" }, "currency", ErrUnsupportedCurrency},
+		{"device id at the limit", func(p *Payment) { p.DeviceID = strings.Repeat("a", maxDeviceIDLen) }, "", nil},
+		{"device id over the limit", func(p *Payment) { p.DeviceID = strings.Repeat("a", maxDeviceIDLen+1) }, "device_id", ErrTooLong},
 		{"unknown status", func(p *Payment) { p.Status = "banana" }, "status", ErrInvalidStatus},
 		{"empty status", func(p *Payment) { p.Status = "" }, "status", ErrInvalidStatus},
 	}

@@ -37,6 +37,7 @@ func TestRepository_CreateIdempotentAndGetByID(t *testing.T) {
 
 	p := validPayment()
 	p.ID = uuid.NewString()
+	p.DeviceID = "phone-1"
 
 	created, err := repo.CreateIdempotent(ctx, uuid.NewString(), "hash", &p)
 	if err != nil {
@@ -55,7 +56,8 @@ func TestRepository_CreateIdempotentAndGetByID(t *testing.T) {
 	}
 
 	if got.ID != p.ID || got.MerchantID != p.MerchantID || got.CustomerID != p.CustomerID ||
-		got.Amount != p.Amount || got.Currency != p.Currency || got.Status != p.Status {
+		got.Amount != p.Amount || got.Currency != p.Currency || got.Status != p.Status ||
+		got.DeviceID != p.DeviceID {
 		t.Errorf("got %+v, want %+v", got, p)
 	}
 	if !got.CreatedAt.Equal(p.CreatedAt) {

@@ -7,6 +7,9 @@ import (
 	"golang.org/x/text/currency"
 )
 
+// maxDeviceIDLen is measured in bytes.
+const maxDeviceIDLen = 255
+
 type Status string
 
 const (
@@ -36,6 +39,7 @@ var (
 	ErrInvalidCurrency     = errors.New("must be an uppercase ISO 4217 code")
 	ErrUnsupportedCurrency = errors.New("is not supported")
 	ErrInvalidStatus       = errors.New("is invalid")
+	ErrTooLong             = errors.New("is too long")
 )
 
 type FieldError struct {
@@ -53,6 +57,7 @@ type Payment struct {
 	CustomerID string    `json:"customer_id"`
 	Amount     int64     `json:"amount"`
 	Currency   string    `json:"currency"`
+	DeviceID   string    `json:"device_id,omitempty"` // optional
 	Status     Status    `json:"status"`
 	CreatedAt  time.Time `json:"created_at"`
 }
@@ -71,6 +76,9 @@ func (p Payment) Validate() error {
 	}
 	if err := validateCurrency(p.Currency); err != nil {
 		errs = append(errs, FieldError{"currency", err})
+	}
+	if len(p.DeviceID) > maxDeviceIDLen {
+		errs = append(errs, FieldError{"device_id", ErrTooLong})
 	}
 	if !p.Status.Valid() {
 		errs = append(errs, FieldError{"status", ErrInvalidStatus})

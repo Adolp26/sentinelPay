@@ -93,6 +93,8 @@ func assertError(t *testing.T, rec *httptest.ResponseRecorder, wantStatus int, w
 
 const validBody = `{"merchant_id":"m1","customer_id":"c1","amount":1000,"currency":"BRL"}`
 
+const validBodyWithDevice = `{"merchant_id":"m1","customer_id":"c1","amount":1000,"currency":"BRL","device_id":"phone-1"}`
+
 func TestCreatePayment_Success(t *testing.T) {
 	s := newFakeStore()
 	rec := do(newTestServer(s), http.MethodPost, "/v1/payments", validBody)
@@ -130,6 +132,7 @@ func TestCreatePayment_InvalidRequests(t *testing.T) {
 		{"wrong field type", `{"amount":"1000"}`, http.StatusUnprocessableEntity, "validation_failed", []string{"amount"}},
 		{"decimal amount", `{"amount":10.5}`, http.StatusUnprocessableEntity, "validation_failed", []string{"amount"}},
 		{"all fields invalid", `{"currency":"JPY"}`, http.StatusUnprocessableEntity, "validation_failed", []string{"merchant_id", "customer_id", "amount", "currency"}},
+		{"device id too long", strings.Replace(validBodyWithDevice, "phone-1", strings.Repeat("a", maxDeviceIDLen+1), 1), http.StatusUnprocessableEntity, "validation_failed", []string{"device_id"}},
 	}
 
 	for _, tt := range tests {
@@ -289,5 +292,50 @@ func TestCreatePayment_InvalidRequestDoesNotConsumeKey(t *testing.T) {
 
 	if rec := do(mux, http.MethodPost, "/v1/payments", validBody); rec.Code != http.StatusCreated {
 		t.Errorf("corrected request: status = %d, want 201", rec.Code)
+	}
+}
+
+func TestCreatePayment_DeviceID(t *testing.T) {
+	s := newFakeStore()
+	rec := do(newTestServer(s), http.MethodPost, "/v1/payments", validBodyWithDevice)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want 201; body = %s", rec.Code, rec.Body)
+	}
+
+	var got Payment
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if got.DeviceID != "phone-1" {
+		t.Errorf("response device id = %q, want phone-1", got.DeviceID)
+	}
+	if stored := s.payments[got.ID].DeviceID; stored != "phone-1" {
+		t.Errorf("stored device id = %q, want phone-1", stored)
+	}
+}
+
+func TestCreatePayment_KeyReusedWithDifferentDevice(t *testing.T) {
+	mux := newTestServer(newFakeStore())
+
+	if rec := do(mux, http.MethodPost, "/v1/payments", validBodyWithDevice); rec.Code != http.StatusCreated {
+		t.Fatalf("first: status = %d, want 201", rec.Code)
+	}
+
+	otherDevice := strings.Replace(validBodyWithDevice, "phone-1", "phone-2", 1)
+	assertError(t, do(mux, http.MethodPost, "/v1/payments", otherDevice), http.StatusConflict, "idempotency_key_reused")
+}
+
+// The hash was computed before device_id existed. If it changes, retries of
+// payments created by an older version are rejected with a 409.
+func TestHashRequest_StableWithoutDevice(t *testing.T) {
+	const want = "66c05d34d9b6d4ccb6a65dd5cfff8dab249cbe72a6c9318ec736d9d0c7238cbd"
+
+	got, err := hashRequest(createPaymentRequest{MerchantID: "m1", CustomerID: "c1", Amount: 1000, Currency: "BRL"})
+	if err != nil {
+		t.Fatalf("hashRequest: %v", err)
+	}
+	if got != want {
+		t.Errorf("hash = %s, want %s", got, want)
 	}
 }

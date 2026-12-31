@@ -10,11 +10,11 @@ FROM idempotency_keys
 WHERE merchant_id = $1 AND key = $2;
 
 -- name: InsertPayment :one
-INSERT INTO payments (id, merchant_id, customer_id, amount, currency, status)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO payments (id, merchant_id, customer_id, amount, currency, status, device_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING created_at;
 
 -- name: GetPayment :one
-SELECT id, merchant_id, customer_id, amount, currency, status, created_at
+SELECT id, merchant_id, customer_id, amount, currency, status, created_at, device_id
 FROM payments
 WHERE id = $1;

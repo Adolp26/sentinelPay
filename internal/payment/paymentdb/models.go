@@ -24,4 +24,5 @@ type Payment struct {
 	Currency   string
 	Status     string
 	CreatedAt  time.Time
+	DeviceID   string
 }

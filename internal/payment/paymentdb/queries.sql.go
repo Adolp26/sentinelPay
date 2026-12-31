@@ -34,7 +34,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 }
 
 const getPayment = `-- name: GetPayment :one
-SELECT id, merchant_id, customer_id, amount, currency, status, created_at
+SELECT id, merchant_id, customer_id, amount, currency, status, created_at, device_id
 FROM payments
 WHERE id = $1
 `
@@ -50,6 +50,7 @@ func (q *Queries) GetPayment(ctx context.Context, id string) (Payment, error) {
 		&i.Currency,
 		&i.Status,
 		&i.CreatedAt,
+		&i.DeviceID,
 	)
 	return i, err
 }
@@ -81,8 +82,8 @@ func (q *Queries) InsertIdempotencyKey(ctx context.Context, arg InsertIdempotenc
 }
 
 const insertPayment = `-- name: InsertPayment :one
-INSERT INTO payments (id, merchant_id, customer_id, amount, currency, status)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO payments (id, merchant_id, customer_id, amount, currency, status, device_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING created_at
 `
 
@@ -93,6 +94,7 @@ type InsertPaymentParams struct {
 	Amount     int64
 	Currency   string
 	Status     string
+	DeviceID   string
 }
 
 func (q *Queries) InsertPayment(ctx context.Context, arg InsertPaymentParams) (time.Time, error) {
@@ -103,6 +105,7 @@ func (q *Queries) InsertPayment(ctx context.Context, arg InsertPaymentParams) (t
 		arg.Amount,
 		arg.Currency,
 		arg.Status,
+		arg.DeviceID,
 	)
 	var created_at time.Time
 	err := row.Scan(&created_at)

@@ -43,6 +43,8 @@ type createPaymentRequest struct {
 	CustomerID string `json:"customer_id"`
 	Amount     int64  `json:"amount"`
 	Currency   string `json:"currency"`
+	// omitempty keeps the request hash unchanged for clients that send no device.
+	DeviceID string `json:"device_id,omitempty"`
 }
 
 type fieldErrorResponse struct {
@@ -90,6 +92,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 		CustomerID: req.CustomerID,
 		Amount:     req.Amount,
 		Currency:   req.Currency,
+		DeviceID:   req.DeviceID,
 		Status:     StatusPending,
 	}
 
